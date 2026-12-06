@@ -40,6 +40,11 @@
         .mode-toggle { display: flex; justify-content: space-around; background: #ecf0f1; padding: 10px; border-radius: 8px; margin-bottom: 15px; }
         .mode-toggle label { margin: 0; cursor: pointer; font-weight: bold; color: #2c3e50; }
         .mode-toggle input { width: auto; margin-right: 8px; }
+        .word-filter-box { text-align: left; border: 1px solid #d5dbdb; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; background: #f9fbfb; }
+        .word-filter-box summary { cursor: pointer; font-weight: bold; font-size: 14px; color: #2c3e50; user-select: none; }
+        .word-filter-actions { display: flex; gap: 6px; margin: 8px 0; }
+        .word-filter-actions button { padding: 4px 8px; font-size: 12px; margin: 0; background: #7f8c8d; }
+        #word-checkbox-container { max-height: 140px; overflow-y: auto; border-top: 1px solid #e1e1e1; padding-top: 6px; }
     </style>
 </head>
 <body>
@@ -63,15 +68,25 @@
             <label><input type="radio" name="rev-type" value="expr" onchange="initMenu()"> 💬 Expressions</label>
         </div>
 
-        <p style="text-align: left; margin-bottom: 5px; font-weight: bold;">Choisis tes leçons :</p>
+        <p style="text-align: left; margin-bottom: 5px; font-weight: bold;">Choisis ton chapitre (ou plusieurs) :</p>
         
         <div id="lesson-checkbox-container" style="text-align: left; max-height: 150px; overflow-y: auto; border: 2px solid #bdc3c7; border-radius: 8px; padding: 10px; margin: 0 0 10px 0; background: #fff;">
             <span style="color: #7f8c8d; font-size: 14px;">Chargement des leçons...</span>
         </div>
 
-        <button id="btn-lesson" disabled>Réviser ces leçons</button>
-        <button id="btn-random" class="secondary">Au hasard (20 questions)</button>
-        <button id="btn-hard" style="background-color: #e67e22;" disabled>Réviser mes erreurs</button>
+        <!-- FILTRE OPTIONNEL DES MOTS DU CHAPITRE -->
+        <details id="word-filter-details" class="word-filter-box hidden">
+            <summary id="word-filter-summary">🔍 Choisir des mots précis (tous sélectionnés)</summary>
+            <div class="word-filter-actions">
+                <button type="button" onclick="toggleAllWords(true)">Tout cocher</button>
+                <button type="button" onclick="toggleAllWords(false)">Tout décocher</button>
+            </div>
+            <div id="word-checkbox-container"></div>
+        </details>
+
+        <button id="btn-lesson" disabled>📖 Réviser le chapitre choisi</button>
+        <button id="btn-random" class="secondary">🎲 Au hasard (20 questions - tout le carnet)</button>
+        <button id="btn-hard" style="background-color: #e67e22;" disabled>🔥 Réviser mes erreurs</button>
         
         <button id="btn-go-stats" style="background-color: #2ecc71; margin-top: 20px;">📊 Voir mes statistiques</button>
         
@@ -91,6 +106,7 @@
         <input type="text" id="spanish-input" placeholder="Tape la traduction ici..." autocomplete="off" autocapitalize="off" spellcheck="false">
         <div class="accents-tracker">
             <button class="accent-btn" onclick="insertAccent('á', 'spanish-input')">á</button>
+            <button class="accent-btn" onclick="insertAccent('é', 'spanish-input')">é</button>
             <button class="accent-btn" onclick="insertAccent('í', 'spanish-input')">í</button>
             <button class="accent-btn" onclick="insertAccent('ó', 'spanish-input')">ó</button>
             <button class="accent-btn" onclick="insertAccent('ú', 'spanish-input')">ú</button>
@@ -122,6 +138,7 @@
         <input type="text" id="add-spanish" placeholder="ex: el perro">
         <div class="accents-tracker">
             <button class="accent-btn" onclick="insertAccent('á', 'add-spanish')">á</button>
+            <button class="accent-btn" onclick="insertAccent('é', 'add-spanish')">é</button>
             <button class="accent-btn" onclick="insertAccent('í', 'add-spanish')">í</button>
             <button class="accent-btn" onclick="insertAccent('ó', 'add-spanish')">ó</button>
             <button class="accent-btn" onclick="insertAccent('ú', 'add-spanish')">ú</button>
@@ -161,6 +178,7 @@
         <input type="text" id="edit-spanish-field">
         <div class="accents-tracker">
             <button class="accent-btn" onclick="insertAccent('á', 'edit-spanish-field')">á</button>
+            <button class="accent-btn" onclick="insertAccent('é', 'edit-spanish-field')">é</button>
             <button class="accent-btn" onclick="insertAccent('í', 'edit-spanish-field')">í</button>
             <button class="accent-btn" onclick="insertAccent('ó', 'edit-spanish-field')">ó</button>
             <button class="accent-btn" onclick="insertAccent('ú', 'edit-spanish-field')">ú</button>
@@ -212,6 +230,16 @@
     let isExpressionMode = false;
     let expressionAttempts = 0;
 
+    // --- MÉLANGE ALÉATOIRE FIABLE (FISHER-YATES) ---
+    function shuffleArray(array) {
+        const arr = [...array];
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
     // --- CONDITION DE DIFFICULTÉ (RESTE EN ERREUR SI < 75% DE RÉUSSITE) ---
     function isWordHard(item) {
         const ok = Number(item.Succes || 0);
@@ -227,12 +255,10 @@
         return div.innerHTML;
     }
 
-    // --- FONCTION DE SUPPRESSION DE L'ARTICLE ---
     function stripSpanishArticle(text) {
         return (text || "").trim().toLowerCase().replace(/^(el|la|los|las|un|una|unos|unas|del|al)\s+/i, "").trim();
     }
 
-    // --- FONCTION DE SUPPRESSION DES ACCENTS / DIACRITIQUES ---
     function removeAccents(str) {
         return (str || "")
             .normalize("NFD")
@@ -281,7 +307,7 @@
             });
     }
 
-    // --- MISE À JOUR DU MENU ---
+    // --- MISE À JOUR DU MENU ET CROISEMENT CHAPITRE + ALÉATOIRE ---
     function initMenu() {
         isExpressionMode = document.querySelector('input[name="rev-type"]:checked').value === "expr";
         const currentDB = isExpressionMode ? expressionsDatabase : database;
@@ -316,20 +342,109 @@
             cb.style.marginRight = "10px";
             cb.style.display = "inline-block";
             
-            cb.onchange = () => {
-                const checkedBoxes = document.querySelectorAll(".lesson-cb:checked");
-                document.getElementById("btn-lesson").disabled = checkedBoxes.length === 0;
-            };
+            cb.onchange = onLessonSelectionChange;
 
             label.appendChild(cb);
             label.appendChild(document.createTextNode(l));
             container.appendChild(label);
         });
 
-        document.getElementById("btn-lesson").disabled = true;
+        onLessonSelectionChange();
+    }
 
-        const hasHardWords = currentDB.some(item => isWordHard(item));
-        document.getElementById("btn-hard").disabled = !hasHardWords;
+    function onLessonSelectionChange() {
+        const currentDB = isExpressionMode ? expressionsDatabase : database;
+        const selectedLessons = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
+        const wordFilterDetails = document.getElementById("word-filter-details");
+        const wordContainer = document.getElementById("word-checkbox-container");
+
+        if (selectedLessons.length === 0) {
+            wordFilterDetails.classList.add("hidden");
+            wordFilterDetails.open = false;
+            wordContainer.innerHTML = "";
+        } else {
+            const lessonItems = currentDB.filter(item => selectedLessons.includes(item.Lecon));
+            wordFilterDetails.classList.remove("hidden");
+            wordContainer.innerHTML = "";
+
+            lessonItems.forEach((item, idx) => {
+                let label = document.createElement("label");
+                label.style.display = "block";
+                label.style.margin = "4px 0";
+                label.style.fontSize = "13px";
+                label.style.fontWeight = "normal";
+                label.style.cursor = "pointer";
+
+                let cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.value = String(idx);
+                cb.dataset.rownum = String(item.rowNum);
+                cb.className = "word-cb";
+                cb.checked = true;
+                cb.style.width = "auto";
+                cb.style.marginRight = "8px";
+                cb.onchange = updateMenuButtons;
+
+                label.appendChild(cb);
+                label.appendChild(document.createTextNode(`${item.Francais} ➔ ${item.Espagnol}`));
+                wordContainer.appendChild(label);
+            });
+        }
+
+        updateMenuButtons();
+    }
+
+    function toggleAllWords(state) {
+        document.querySelectorAll(".word-cb").forEach(cb => { cb.checked = state; });
+        updateMenuButtons();
+    }
+
+    function getActivePool() {
+        const currentDB = isExpressionMode ? expressionsDatabase : database;
+        const selectedLessons = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
+
+        if (selectedLessons.length === 0) {
+            return currentDB;
+        }
+
+        const lessonItems = currentDB.filter(item => selectedLessons.includes(item.Lecon));
+        const checkedIndices = new Set(
+            Array.from(document.querySelectorAll(".word-cb:checked")).map(cb => Number(cb.value))
+        );
+        return lessonItems.filter((_, idx) => checkedIndices.has(idx));
+    }
+
+    function updateMenuButtons() {
+        const selectedLessons = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
+        const pool = getActivePool();
+        const btnLesson = document.getElementById("btn-lesson");
+        const btnRandom = document.getElementById("btn-random");
+        const btnHard = document.getElementById("btn-hard");
+
+        if (selectedLessons.length === 0) {
+            btnLesson.disabled = true;
+            btnLesson.innerText = "📖 Réviser le chapitre choisi";
+            btnRandom.disabled = pool.length === 0;
+            btnRandom.innerText = "🎲 Au hasard (20 questions - tout le carnet)";
+            
+            const hasHardWords = pool.some(item => isWordHard(item));
+            btnHard.disabled = !hasHardWords;
+            btnHard.innerText = "🔥 Réviser mes erreurs";
+        } else {
+            const totalInLessons = document.querySelectorAll(".word-cb").length;
+            document.getElementById("word-filter-summary").innerText = `🔍 Filtrer les mots (${pool.length} / ${totalInLessons} sélectionnés)`;
+
+            btnLesson.disabled = pool.length === 0;
+            btnLesson.innerText = `📖 Tout réviser (${pool.length} question${pool.length > 1 ? 's' : ''} mélangée${pool.length > 1 ? 's' : ''})`;
+
+            btnRandom.disabled = pool.length === 0;
+            const randomCount = Math.min(20, pool.length);
+            btnRandom.innerText = `🎲 Au hasard (${randomCount} question${randomCount > 1 ? 's' : ''} dans la sélection)`;
+
+            const hasHardInSelection = pool.some(item => isWordHard(item));
+            btnHard.disabled = !hasHardInSelection;
+            btnHard.innerText = "🔥 Mes erreurs (dans la sélection)";
+        }
     }
 
     function cleanTextForExpressions(text) {
@@ -341,22 +456,33 @@
 
     // --- LANCEMENT DES MODES DE JEU ---
     document.getElementById("btn-lesson").onclick = () => {
-        const currentDB = isExpressionMode ? expressionsDatabase : database;
         const selectedOptions = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
-        currentQuiz = currentDB.filter(item => selectedOptions.includes(item.Lecon)); 
+        const pool = getActivePool();
+        currentQuiz = shuffleArray(pool);
         let modeName = selectedOptions.length > 1 ? `Plusieurs leçons (${selectedOptions.length})` : selectedOptions[0];
         startQuiz(modeName);
     };
 
     document.getElementById("btn-random").onclick = () => {
-        const currentDB = isExpressionMode ? expressionsDatabase : database;
-        currentQuiz = [...currentDB].sort(() => 0.5 - Math.random()).slice(0, 20); 
-        startQuiz(isExpressionMode ? "Expressions au hasard" : "Mots au hasard");
+        const selectedOptions = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
+        const pool = getActivePool();
+        currentQuiz = shuffleArray(pool).slice(0, 20);
+        
+        let modeName;
+        if (selectedOptions.length === 1) {
+            modeName = `${selectedOptions[0]} (Aléatoire)`;
+        } else if (selectedOptions.length > 1) {
+            modeName = `${selectedOptions.length} leçons (Aléatoire)`;
+        } else {
+            modeName = isExpressionMode ? "Expressions au hasard" : "Mots au hasard";
+        }
+        startQuiz(modeName);
     };
 
     document.getElementById("btn-hard").onclick = () => {
-        const currentDB = isExpressionMode ? expressionsDatabase : database;
-        currentQuiz = currentDB
+        const selectedOptions = Array.from(document.querySelectorAll(".lesson-cb:checked")).map(cb => cb.value);
+        const pool = getActivePool();
+        currentQuiz = pool
             .filter(item => isWordHard(item))
             .sort((a, b) => {
                 const totalA = Number(a.Succes || 0) + Number(a.Echecs || 0);
@@ -366,10 +492,12 @@
                 return ratioA - ratioB;
             })
             .slice(0, 20); 
-        startQuiz("Mes erreurs"); 
+        const label = selectedOptions.length > 0 ? "Mes erreurs (Sélection)" : "Mes erreurs";
+        startQuiz(label); 
     };
 
     function startQuiz(modeName) {
+        if (!currentQuiz || currentQuiz.length === 0) return;
         currentModeName = modeName; 
         currentIndex = 0; 
         score = 0; 
@@ -398,13 +526,23 @@
     
     document.addEventListener("keydown", function(e) {
         if (e.key === "Enter") {
-            const submitBtn = document.getElementById("btn-submit");
-            const nextBtn = document.getElementById("btn-next");
-            
-            if (!submitBtn.classList.contains("hidden")) {
-                checkAnswer();
-            } else if (!nextBtn.classList.contains("hidden")) {
-                nextBtn.click();
+            const loginScreen = document.getElementById("login-screen");
+            const quizScreen = document.getElementById("quiz-screen");
+
+            if (!loginScreen.classList.contains("hidden")) {
+                document.getElementById("btn-login").click();
+                return;
+            }
+
+            if (!quizScreen.classList.contains("hidden")) {
+                const submitBtn = document.getElementById("btn-submit");
+                const nextBtn = document.getElementById("btn-next");
+                
+                if (!submitBtn.classList.contains("hidden")) {
+                    checkAnswer();
+                } else if (!nextBtn.classList.contains("hidden")) {
+                    nextBtn.click();
+                }
             }
         }
     });
@@ -439,7 +577,7 @@
                     feedbackBox.innerHTML = "⚠️ <b>Le mot est bon, mais attention à l'article (el/la/un/una) !</b><br>Corrige ton article et réessaye.";
                     feedbackBox.className = "feedback warning";
                     document.getElementById("spanish-input").focus();
-                    return; // Stoppe sans compter d'erreur
+                    return;
                 }
 
                 // 2. Alerte si erreur sur l'accent écrit uniquement
@@ -453,7 +591,7 @@
                     feedbackBox.innerHTML = "⚠️ <b>Presque parfait ! Attention à l'accent écrit (á, é, í, ó, ú, ñ) !</b><br>Utilise les boutons gris pour corriger l'accent.";
                     feedbackBox.className = "feedback warning";
                     document.getElementById("spanish-input").focus();
-                    return; // Stoppe sans compter d'erreur
+                    return;
                 }
             }
         }
